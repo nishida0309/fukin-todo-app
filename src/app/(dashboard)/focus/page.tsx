@@ -1,14 +1,20 @@
 'use client'
 
-import { useTasks } from '@/hooks/use-tasks'
+import { useFocusTask } from '@/hooks/use-focus-task'
 import { useUpdateTask } from '@/hooks/use-tasks'
+import { useCompletionEffect } from '@/components/focus/completion-effect'
+import { EnergySlider } from '@/components/focus/energy-slider'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { useState } from 'react'
 
 export default function FocusPage() {
-  const { data: tasks, isLoading } = useTasks('todo')
+  const { focusTask, sortedTasks, isLoading } = useFocusTask()
   const updateTask = useUpdateTask()
+  const { trigger: triggerCompletion } = useCompletionEffect()
+  const [completedCount, setCompletedCount] = useState(0)
+  const [skippedIds, setSkippedIds] = useState<Set<string>>(new Set())
 
   if (isLoading) {
     return (
@@ -18,9 +24,11 @@ export default function FocusPage() {
     )
   }
 
-  const topTask = tasks?.[0]
+  // スキップされていないタスクの中で最初のものを表示
+  const currentTask =
+    sortedTasks.find((t) => !skippedIds.has(t.id)) ?? focusTask
 
-  if (!topTask) {
+  if (!currentTask) {
     return (
       <div className="flex min-h-[calc(100vh-8rem)] flex-col items-center justify-center gap-4 px-4">
         <p className="text-4xl">🎉</p>
@@ -28,21 +36,40 @@ export default function FocusPage() {
         <p className="text-muted-foreground">
           新しいタスクを追加するか、ゆっくり休んでください
         </p>
+        {completedCount > 0 && (
+          <p className="text-sm text-muted-foreground">
+            今日 {completedCount} 件完了しました
+          </p>
+        )}
       </div>
     )
   }
 
   function handleComplete() {
-    if (!topTask) return
-    updateTask.mutate({ id: topTask.id, status: 'done' })
+    if (!currentTask) return
+    updateTask.mutate(
+      { id: currentTask.id, status: 'done' },
+      {
+        onSuccess: () => {
+          triggerCompletion()
+          setCompletedCount((c) => c + 1)
+        },
+      },
+    )
   }
 
   function handleSkip() {
-    // フェーズ2でスコアリング実装後にスキップロジック追加
+    if (!currentTask) return
+    setSkippedIds((prev) => new Set([...prev, currentTask.id]))
   }
 
-  const formattedDueDate = topTask.dueDate
-    ? new Date(topTask.dueDate).toLocaleString('ja-JP', {
+  function handleLater() {
+    if (!currentTask) return
+    updateTask.mutate({ id: currentTask.id, status: 'archived' })
+  }
+
+  const formattedDueDate = currentTask.dueDate
+    ? new Date(currentTask.dueDate).toLocaleString('ja-JP', {
         month: 'long',
         day: 'numeric',
         hour: '2-digit',
@@ -50,30 +77,41 @@ export default function FocusPage() {
       })
     : null
 
+  const isOverdue =
+    currentTask.dueDate && new Date(currentTask.dueDate) < new Date()
+
   return (
-    <div className="flex min-h-[calc(100vh-8rem)] flex-col items-center justify-center px-4">
-      <p className="mb-4 text-sm text-muted-foreground">今やるべきこと</p>
-      <Card className="w-full max-w-md">
+    <div className="mx-auto flex min-h-[calc(100vh-8rem)] max-w-md flex-col items-center justify-center gap-6 px-4">
+      <EnergySlider />
+
+      <p className="text-sm text-muted-foreground">今やるべきこと</p>
+
+      <Card className="w-full">
         <CardHeader className="text-center">
           <div className="mb-2 flex justify-center gap-2">
-            <Badge variant="outline">優先度 {topTask.priority}</Badge>
+            <Badge variant="outline">優先度 {currentTask.priority}</Badge>
             <Badge variant="secondary">
-              エネルギー {topTask.energyRequired}
+              エネルギー {currentTask.energyRequired}
             </Badge>
+            {isOverdue && <Badge variant="destructive">期限超過</Badge>}
           </div>
-          <CardTitle className="text-2xl">{topTask.title}</CardTitle>
+          <CardTitle className="text-2xl">{currentTask.title}</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4 text-center">
-          {topTask.description && (
-            <p className="text-muted-foreground">{topTask.description}</p>
+          {currentTask.description && (
+            <p className="text-muted-foreground">{currentTask.description}</p>
           )}
           <div className="flex flex-wrap justify-center gap-3 text-sm text-muted-foreground">
-            {topTask.estimatedMinutes && (
-              <span>{topTask.estimatedMinutes}分</span>
+            {currentTask.estimatedMinutes && (
+              <span>{currentTask.estimatedMinutes}分</span>
             )}
-            {formattedDueDate && <span>締切: {formattedDueDate}</span>}
+            {formattedDueDate && (
+              <span className={isOverdue ? 'font-medium text-red-500' : ''}>
+                締切: {formattedDueDate}
+              </span>
+            )}
           </div>
-          <div className="flex gap-3 pt-2">
+          <div className="flex gap-2 pt-2">
             <Button
               className="flex-1"
               size="lg"
@@ -90,9 +128,23 @@ export default function FocusPage() {
             >
               スキップ
             </Button>
+            <Button
+              size="lg"
+              variant="ghost"
+              onClick={handleLater}
+              disabled={updateTask.isPending}
+            >
+              あとで
+            </Button>
           </div>
         </CardContent>
       </Card>
+
+      {completedCount > 0 && (
+        <p className="text-sm text-muted-foreground">
+          今日 {completedCount} 件完了
+        </p>
+      )}
     </div>
   )
 }
