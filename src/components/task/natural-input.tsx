@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useCreateTask } from '@/hooks/use-tasks'
+import { useVoiceInput } from '@/hooks/use-voice-input'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -18,6 +19,14 @@ export function NaturalInput() {
   const [error, setError] = useState<string | null>(null)
 
   const createTask = useCreateTask()
+  const voice = useVoiceInput()
+
+  // 音声認識結果をテキストエリアに反映
+  useEffect(() => {
+    if (voice.transcript) {
+      setText(voice.transcript)
+    }
+  }, [voice.transcript])
 
   async function handleParse() {
     if (!text.trim()) return
@@ -149,18 +158,43 @@ export function NaturalInput() {
 
   return (
     <div className="space-y-2">
-      <Textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder="例: 今日19時から1時間、スーパーで買い出し"
-        rows={2}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault()
-            handleParse()
-          }
-        }}
-      />
+      <div className="relative">
+        <Textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="例: 今日19時から1時間、スーパーで買い出し"
+          rows={2}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              handleParse()
+            }
+          }}
+        />
+        {voice.isSupported && (
+          <Button
+            type="button"
+            variant={voice.isListening ? 'destructive' : 'ghost'}
+            size="sm"
+            className="absolute right-2 top-2"
+            onClick={() => {
+              if (voice.isListening) {
+                voice.stop()
+              } else {
+                voice.reset()
+                voice.start()
+              }
+            }}
+          >
+            {voice.isListening ? '⏹ 停止' : '🎤 音声'}
+          </Button>
+        )}
+      </div>
+      {voice.isListening && (
+        <p className="text-xs text-muted-foreground animate-pulse">
+          音声を認識中...
+        </p>
+      )}
       {error && (
         <p className="text-sm text-red-500">{error}</p>
       )}
