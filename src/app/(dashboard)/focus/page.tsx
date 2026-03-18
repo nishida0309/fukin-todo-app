@@ -7,6 +7,7 @@ import { EnergySlider } from '@/components/focus/energy-slider'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { useSwipe } from '@/hooks/use-swipe'
 import { useState } from 'react'
 
 export default function FocusPage() {
@@ -15,6 +16,29 @@ export default function FocusPage() {
   const { trigger: triggerCompletion } = useCompletionEffect()
   const [completedCount, setCompletedCount] = useState(0)
   const [skippedIds, setSkippedIds] = useState<Set<string>>(new Set())
+
+  const swipeHandlers = useSwipe({
+    onSwipeLeft: () => {
+      // 左スワイプ = 完了
+      const task = sortedTasks.find((t) => !skippedIds.has(t.id)) ?? focusTask
+      if (!task) return
+      updateTask.mutate(
+        { id: task.id, status: 'done' },
+        {
+          onSuccess: () => {
+            triggerCompletion()
+            setCompletedCount((c) => c + 1)
+          },
+        },
+      )
+    },
+    onSwipeRight: () => {
+      // 右スワイプ = スキップ
+      const task = sortedTasks.find((t) => !skippedIds.has(t.id)) ?? focusTask
+      if (!task) return
+      setSkippedIds((prev) => new Set([...prev, task.id]))
+    },
+  })
 
   if (isLoading) {
     return (
@@ -86,7 +110,7 @@ export default function FocusPage() {
 
       <p className="text-sm text-muted-foreground">今やるべきこと</p>
 
-      <Card className="w-full">
+      <Card className="w-full" {...swipeHandlers}>
         <CardHeader className="text-center">
           <div className="mb-2 flex justify-center gap-2">
             <Badge variant="outline">優先度 {currentTask.priority}</Badge>
