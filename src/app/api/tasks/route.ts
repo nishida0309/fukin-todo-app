@@ -1,10 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { createTaskSchema } from '@/lib/validators'
+import { isDemoMode, getDemoTasks, addDemoTask } from '@/lib/demo'
 import type { ApiResponse } from '@/types/api'
 import type { Task } from '@/types/task'
 
 export async function GET(request: NextRequest) {
+  const status = request.nextUrl.searchParams.get('status')
+
+  if (isDemoMode()) {
+    return NextResponse.json<ApiResponse<Task[]>>({
+      success: true,
+      data: getDemoTasks(status ?? undefined),
+    })
+  }
+
   const supabase = await createClient()
 
   const {
@@ -17,8 +27,6 @@ export async function GET(request: NextRequest) {
       { status: 401 },
     )
   }
-
-  const status = request.nextUrl.searchParams.get('status')
 
   let query = supabase
     .from('tasks')
@@ -56,6 +64,31 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
+  const body = await request.json()
+  const parsed = createTaskSchema.safeParse(body)
+
+  if (!parsed.success) {
+    return NextResponse.json<ApiResponse<never>>(
+      { success: false, error: parsed.error.issues[0].message },
+      { status: 400 },
+    )
+  }
+
+  if (isDemoMode()) {
+    const task = addDemoTask({
+      title: parsed.data.title,
+      description: parsed.data.description ?? null,
+      priority: parsed.data.priority,
+      energyRequired: parsed.data.energyRequired,
+      estimatedMinutes: parsed.data.estimatedMinutes ?? null,
+      dueDate: parsed.data.dueDate ?? null,
+    })
+    return NextResponse.json<ApiResponse<Task>>(
+      { success: true, data: task },
+      { status: 201 },
+    )
+  }
+
   const supabase = await createClient()
 
   const {
@@ -66,16 +99,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json<ApiResponse<never>>(
       { success: false, error: '認証が必要です' },
       { status: 401 },
-    )
-  }
-
-  const body = await request.json()
-  const parsed = createTaskSchema.safeParse(body)
-
-  if (!parsed.success) {
-    return NextResponse.json<ApiResponse<never>>(
-      { success: false, error: parsed.error.issues[0].message },
-      { status: 400 },
     )
   }
 

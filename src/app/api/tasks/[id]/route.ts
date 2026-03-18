@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { updateTaskSchema } from '@/lib/validators'
+import { isDemoMode, getDemoTask, updateDemoTask, deleteDemoTask } from '@/lib/demo'
 import type { ApiResponse } from '@/types/api'
 import type { Task } from '@/types/task'
 
@@ -24,8 +25,19 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params
-  const supabase = await createClient()
 
+  if (isDemoMode()) {
+    const task = getDemoTask(id)
+    if (!task) {
+      return NextResponse.json<ApiResponse<never>>(
+        { success: false, error: 'タスクが見つかりません' },
+        { status: 404 },
+      )
+    }
+    return NextResponse.json<ApiResponse<Task>>({ success: true, data: task })
+  }
+
+  const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
@@ -62,8 +74,28 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params
-  const supabase = await createClient()
+  const body = await request.json()
+  const parsed = updateTaskSchema.safeParse(body)
 
+  if (!parsed.success) {
+    return NextResponse.json<ApiResponse<never>>(
+      { success: false, error: parsed.error.issues[0].message },
+      { status: 400 },
+    )
+  }
+
+  if (isDemoMode()) {
+    const updated = updateDemoTask(id, parsed.data)
+    if (!updated) {
+      return NextResponse.json<ApiResponse<never>>(
+        { success: false, error: 'タスクが見つかりません' },
+        { status: 404 },
+      )
+    }
+    return NextResponse.json<ApiResponse<Task>>({ success: true, data: updated })
+  }
+
+  const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
@@ -72,16 +104,6 @@ export async function PATCH(
     return NextResponse.json<ApiResponse<never>>(
       { success: false, error: '認証が必要です' },
       { status: 401 },
-    )
-  }
-
-  const body = await request.json()
-  const parsed = updateTaskSchema.safeParse(body)
-
-  if (!parsed.success) {
-    return NextResponse.json<ApiResponse<never>>(
-      { success: false, error: parsed.error.issues[0].message },
-      { status: 400 },
     )
   }
 
@@ -120,8 +142,13 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params
-  const supabase = await createClient()
 
+  if (isDemoMode()) {
+    deleteDemoTask(id)
+    return NextResponse.json<ApiResponse<null>>({ success: true, data: null })
+  }
+
+  const supabase = await createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()

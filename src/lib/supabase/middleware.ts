@@ -1,7 +1,16 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
+function isPlaceholderConfig() {
+  return process.env.NEXT_PUBLIC_SUPABASE_URL?.includes('placeholder')
+}
+
 export async function updateSession(request: NextRequest) {
+  // デモモード: Supabase未接続時は認証をバイパス
+  if (isPlaceholderConfig()) {
+    return NextResponse.next({ request })
+  }
+
   let supabaseResponse = NextResponse.next({
     request,
   })

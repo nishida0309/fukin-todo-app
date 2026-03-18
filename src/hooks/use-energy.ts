@@ -7,13 +7,21 @@ interface EnergyData {
   readonly currentEnergyLevel: number
 }
 
+function isDemoMode() {
+  return process.env.NEXT_PUBLIC_SUPABASE_URL?.includes('placeholder')
+}
+
 async function fetchEnergy(): Promise<EnergyData> {
+  if (isDemoMode()) {
+    return { currentEnergyLevel: 3 }
+  }
+
   const supabase = createClient()
   const {
     data: { user },
   } = await supabase.auth.getUser()
 
-  if (!user) throw new Error('認証が必要です')
+  if (!user) return { currentEnergyLevel: 3 }
 
   const { data, error } = await supabase
     .from('profiles')
@@ -29,6 +37,10 @@ async function fetchEnergy(): Promise<EnergyData> {
 }
 
 async function updateEnergy(level: number): Promise<EnergyData> {
+  if (isDemoMode()) {
+    return { currentEnergyLevel: level }
+  }
+
   const supabase = createClient()
   const {
     data: { user },
